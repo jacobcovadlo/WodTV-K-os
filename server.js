@@ -5,13 +5,22 @@ import os    from 'os';
 import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PORT = 8080;
+const PORT = Number(process.env.PORT) || 8080;
 const FILE = path.join(__dirname, 'tv-display.html');
 
 // ntfy.sh bloquea desde 2026 las publicaciones hechas directamente por un
 // navegador (403 si la petición lleva cabecera Origin), así que el móvil ya
 // no puede publicar él mismo: envía al servidor y este reenvía a ntfy.sh.
 // La suscripción (SSE) sigue permitida y la TV la hace directa.
+// El mismo servidor corre en Coolify (kos-wod.lattzy.com) como puente de la
+// página publicada en GitHub Pages: de ahí las cabeceras CORS.
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Max-Age': '86400'
+};
+
 function publishToNtfy(req, res, code) {
   let body = '';
   let tooBig = false;
@@ -21,10 +30,10 @@ function publishToNtfy(req, res, code) {
     if (body.length > 100000) { tooBig = true; req.destroy(); }
   });
   req.on('end', () => {
-    if (tooBig) { res.writeHead(413); res.end('Demasiado grande'); return; }
+    if (tooBig) { res.writeHead(413, CORS); res.end('Demasiado grande'); return; }
     fetch('https://ntfy.sh/kos-wod-' + code, { method: 'POST', body })
-      .then(r => { res.writeHead(r.ok ? 200 : 502); res.end(); })
-      .catch(() => { res.writeHead(502); res.end(); });
+      .then(r => { res.writeHead(r.ok ? 200 : 502, CORS); res.end(); })
+      .catch(() => { res.writeHead(502, CORS); res.end(); });
   });
   req.on('error', () => {});
 }
@@ -33,6 +42,10 @@ const server = http.createServer((req, res) => {
   const ntfy = req.url.match(/^\/ntfy\/([0-9a-f]{6,64})$/);
   if (req.method === 'POST' && ntfy) {
     publishToNtfy(req, res, ntfy[1]);
+  } else if (req.method === 'OPTIONS' && ntfy) {
+    res.writeHead(204, CORS); res.end();
+  } else if (req.url === '/salud') {
+    res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end('ok');
   } else if (req.url === '/' || req.url === '/tv-display.html') {
     fs.readFile(FILE, (err, data) => {
       if (err) { res.writeHead(404); res.end('No encontrado'); return; }
