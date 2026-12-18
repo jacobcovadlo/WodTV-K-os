@@ -602,7 +602,9 @@
 
     /* ─── Canal TV en tiempo real ───
        Cada TV genera su propio código (guardado en el navegador) y lo mete
-       en el QR: solo puede enviar WODs quien ha escaneado esa TV. */
+       en el QR: solo puede enviar WODs quien ha escaneado esa TV.
+       NTFY_BASE se usa solo para suscribirse (SSE); las publicaciones van
+       por el servidor local (ver sendToTV). */
     const NTFY_BASE = 'https://ntfy.sh/kos-wod-';
     let channel  = null;   // código del canal activo (TV o móvil)
     let tvMode   = false;
@@ -645,9 +647,11 @@
       return code;
     }
 
+    // Publica a través del servidor local (/ntfy/CÓDIGO): ntfy.sh rechaza
+    // con 403 las publicaciones hechas directamente desde un navegador.
     function sendToTV(raw) {
       if (!channel) return Promise.reject(new Error('sin canal'));
-      return fetch(NTFY_BASE + channel, { method: 'POST', body: raw })
+      return fetch('/ntfy/' + channel, { method: 'POST', body: raw })
         .then(r => { if (!r.ok) throw new Error(r.status); });
     }
 
@@ -1263,7 +1267,7 @@
     document.getElementById('btn-tv-renew').addEventListener('click', openRenewDialog);
     document.getElementById('btn-renew-cancel').addEventListener('click', closeRenewDialog);
     document.getElementById('btn-renew-ok').addEventListener('click', () => {
-      fetch(NTFY_BASE + channel, { method: 'POST', body: REVOKED }).catch(() => {});
+      fetch('/ntfy/' + channel, { method: 'POST', body: REVOKED }).catch(() => {});
       document.getElementById('renew-dialog').classList.remove('is-open');
       startTVMode(true);
     });
